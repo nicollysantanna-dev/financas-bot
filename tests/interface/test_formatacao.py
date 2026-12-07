@@ -95,3 +95,15 @@ def test_botao_limita_callback_a_64_bytes():
     Botao("ok", "x" * 64)
     with pytest.raises(ValueError):
         Botao("ok", "x" * 65)
+
+
+def test_formatar_lembrete():
+    from financas.aplicacao.lembretes import Lembrete
+    from financas.interface.formatacao import formatar_lembrete
+    from tests.construtores import uma_ocorrencia
+
+    c = um_compromisso(tipo=TipoCompromisso.CARTAO, descricao="Cartão", credor="Nubank")
+    hoje = formatar_lembrete(Lembrete(uma_ocorrencia(estimado=True), c, 0))
+    assert hoje == "⏰ Vence HOJE: Cartão (Nubank) — R$ 1.500,00 (estimado)"
+    antes = formatar_lembrete(Lembrete(uma_ocorrencia(), c, 3))
+    assert antes == "🔔 Em 3 dias (10/12): Cartão (Nubank) — R$ 1.500,00"

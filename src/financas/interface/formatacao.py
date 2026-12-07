@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import date
 
 from financas.aplicacao.historico import ItemHistorico
+from financas.aplicacao.lembretes import Lembrete
 from financas.aplicacao.propostas import PropostaCompromisso
 from financas.dominio.compromisso import Compromisso
 from financas.dominio.ocorrencia import Ocorrencia
@@ -92,3 +93,12 @@ def formatar_proposta(p: PropostaCompromisso) -> str:
 def formatar_item_historico(i: ItemHistorico) -> str:
     sufixo = " (desfeito)" if i.desfeito else ""
     return f"{i.momento:%d/%m %H:%M} · {i.descricao}{sufixo}"
+
+
+def formatar_lembrete(lembrete: Lembrete) -> str:
+    o, c = lembrete.ocorrencia, lembrete.compromisso
+    sufixo = " (estimado)" if o.estimado else ""
+    corpo = f"{c.descricao} ({c.credor}) — {o.valor.formatar()}{sufixo}"
+    if lembrete.dias_restantes == 0:
+        return f"⏰ Vence HOJE: {corpo}"
+    return f"🔔 Em {lembrete.dias_restantes} dias ({o.vencimento:%d/%m}): {corpo}"
