@@ -213,6 +213,10 @@ class UnidadeDeTrabalhoSQLite:
 
     def __enter__(self) -> UnidadeDeTrabalhoSQLite:
         self._conexao = abrir_conexao(self._caminho)
+        # Trava de escrita desde o início: o job diário e os botões rodam em paralelo, e uma
+        # leitura fora da transação poderia sobrescrever um "pago" com um "pendente" antigo.
+        self._conexao.isolation_level = None
+        self._conexao.execute("BEGIN IMMEDIATE")
         self.compromissos = RepositorioCompromissosSQLite(self._conexao)
         self.ocorrencias = RepositorioOcorrenciasSQLite(self._conexao)
         self.auditoria = RepositorioAuditoriaSQLite(self._conexao)
@@ -222,9 +226,9 @@ class UnidadeDeTrabalhoSQLite:
         assert self._conexao is not None
         try:
             if tipo is None:
-                self._conexao.commit()
+                self._conexao.execute("COMMIT")
             else:
-                self._conexao.rollback()
+                self._conexao.execute("ROLLBACK")
         finally:
             self._conexao.close()
             self._conexao = None

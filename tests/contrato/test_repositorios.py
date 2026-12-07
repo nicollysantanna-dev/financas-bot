@@ -129,3 +129,18 @@ def test_rollback_em_excecao(fabrica):
     with fabrica() as uow:
         assert uow.compromissos.obter("c1") is None
         assert uow.auditoria.listar_recentes(10) == []
+
+
+def test_sqlite_trava_escrita_desde_o_inicio_da_transacao(tmp_path):
+    """Leituras e escritas da mesma UoW ficam na mesma transação (sem escrita perdida)."""
+    import sqlite3
+
+    from financas.adaptadores.sqlite.unidade_de_trabalho import FabricaSQLite
+
+    fabrica = FabricaSQLite(tmp_path / "t.db")
+    with fabrica() as uow:
+        uow.compromissos.obter("x")  # só leitura até aqui
+        outra = sqlite3.connect(tmp_path / "t.db", timeout=0)
+        with pytest.raises(sqlite3.OperationalError, match="locked"):
+            outra.execute("BEGIN IMMEDIATE")
+        outra.close()
