@@ -33,21 +33,39 @@ class ServicoCompromissos:
             raise NaoEncontrado("Não encontrei esse compromisso.")
         return compromisso
 
-    def _gravar(self, uow, antes: dict | None, depois: Compromisso, origem: Origem,
-                descricao: str, lote_id: str | None = None) -> None:
+    def _gravar(
+        self,
+        uow,
+        antes: dict | None,
+        depois: Compromisso,
+        origem: Origem,
+        descricao: str,
+        lote_id: str | None = None,
+    ) -> None:
         uow.compromissos.salvar(depois)
         registrar_alteracao(
-            uow, self._relogio, origem=origem, entidade=Entidade.COMPROMISSO,
-            entidade_id=depois.id, antes=antes, depois=compromisso_para_dict(depois),
-            descricao=descricao, lote_id=lote_id,
+            uow,
+            self._relogio,
+            origem=origem,
+            entidade=Entidade.COMPROMISSO,
+            entidade_id=depois.id,
+            antes=antes,
+            depois=compromisso_para_dict(depois),
+            descricao=descricao,
+            lote_id=lote_id,
         )
         sincronizar_ocorrencias(uow, depois, self._relogio.hoje())
 
     def cadastrar(self, proposta: PropostaCompromisso, origem: Origem) -> Compromisso:
         compromisso = proposta.para_compromisso(novo_id(), self._relogio.hoje())
         with self._fabrica() as uow:
-            self._gravar(uow, None, compromisso, origem,
-                         f"Cadastrou: {compromisso.descricao} ({compromisso.credor})")
+            self._gravar(
+                uow,
+                None,
+                compromisso,
+                origem,
+                f"Cadastrou: {compromisso.descricao} ({compromisso.credor})",
+            )
         return compromisso
 
     def editar(self, id: str, campo: str, texto: str, origem: Origem) -> Compromisso:
@@ -61,8 +79,10 @@ class ServicoCompromissos:
             if campo == "saldo_quitacao":
                 novo.saldo_quitacao_em = self._relogio.hoje()
             novo.validar()
-            descricao = (f"Editou {CAMPOS_EDITAVEIS[campo]} de {atual.descricao}: "
-                         f"{_exibir(valor_antigo)} → {_exibir(valor)}")
+            descricao = (
+                f"Editou {CAMPOS_EDITAVEIS[campo]} de {atual.descricao}: "
+                f"{_exibir(valor_antigo)} → {_exibir(valor)}"
+            )
             self._gravar(uow, antes, novo, origem, descricao)
         return novo
 

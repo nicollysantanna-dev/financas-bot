@@ -64,8 +64,11 @@ class _RepoOcorrencias:
 
     def listar_do_compromisso(self, compromisso_id: str) -> list[Ocorrencia]:
         return sorted(
-            (copy.deepcopy(o) for o in self._d.ocorrencias.values()
-             if o.compromisso_id == compromisso_id),
+            (
+                copy.deepcopy(o)
+                for o in self._d.ocorrencias.values()
+                if o.compromisso_id == compromisso_id
+            ),
             key=lambda o: o.vencimento,
         )
 
@@ -77,8 +80,11 @@ class _RepoOcorrencias:
 
     def salvar(self, o: Ocorrencia) -> None:
         for existente in self._d.ocorrencias.values():
-            if (existente.id != o.id and existente.compromisso_id == o.compromisso_id
-                    and existente.vencimento == o.vencimento):
+            if (
+                existente.id != o.id
+                and existente.compromisso_id == o.compromisso_id
+                and existente.vencimento == o.vencimento
+            ):
                 raise ValueError("ocorrência duplicada para o mesmo vencimento")
         self._d.ocorrencias[o.id] = copy.deepcopy(o)
 

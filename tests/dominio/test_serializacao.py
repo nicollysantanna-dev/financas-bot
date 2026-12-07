@@ -14,8 +14,13 @@ from tests.construtores import um_compromisso, uma_ocorrencia
 
 
 def test_compromisso_ida_e_volta_e_json():
-    c = um_compromisso(tipo=TipoCompromisso.EMPRESTIMO, parcelas_total=48, parcelas_restantes=30,
-                       saldo_quitacao=Dinheiro(2_100_000), saldo_quitacao_em=date(2026, 12, 1))
+    c = um_compromisso(
+        tipo=TipoCompromisso.EMPRESTIMO,
+        parcelas_total=48,
+        parcelas_restantes=30,
+        saldo_quitacao=Dinheiro(2_100_000),
+        saldo_quitacao_em=date(2026, 12, 1),
+    )
     d = compromisso_para_dict(c)
     assert json.loads(json.dumps(d)) == d
     assert compromisso_de_dict(d) == c

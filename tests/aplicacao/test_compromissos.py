@@ -27,15 +27,16 @@ def test_editar_registra_antes_e_depois(servico, fabrica):
         r = uow.auditoria.listar_recentes(1)[0]
         assert r.antes["valor_parcela"] == 150_000 and r.depois["valor_parcela"] == 160_000
         assert "R$ 1.500,00 → R$ 1.600,00" in r.descricao
-        assert all(o.valor.centavos == 160_000
-                   for o in uow.ocorrencias.listar_do_compromisso(c.id))
+        assert all(o.valor.centavos == 160_000 for o in uow.ocorrencias.listar_do_compromisso(c.id))
 
 
 def test_editar_saldo_quitacao_atualiza_data(servico, relogio):
     from financas.dominio.compromisso import TipoCompromisso
 
-    c = servico.cadastrar(uma_proposta(tipo=TipoCompromisso.EMPRESTIMO, parcelas_total=48,
-                                       parcelas_restantes=30), Origem.MANUAL)
+    c = servico.cadastrar(
+        uma_proposta(tipo=TipoCompromisso.EMPRESTIMO, parcelas_total=48, parcelas_restantes=30),
+        Origem.MANUAL,
+    )
     editado = servico.editar(c.id, "saldo_quitacao", "21.000", Origem.MANUAL)
     assert editado.saldo_quitacao.centavos == 2_100_000
     assert editado.saldo_quitacao_em == relogio.hoje()
@@ -62,5 +63,6 @@ def test_encerrar(servico, fabrica):
     with fabrica() as uow:
         assert uow.compromissos.listar_ativos() == []
         assert {o.status for o in uow.ocorrencias.listar_do_compromisso(c.id)} == {
-            StatusOcorrencia.CANCELADA}
+            StatusOcorrencia.CANCELADA
+        }
         assert uow.auditoria.listar_recentes(1)[0].descricao == "Encerrou: Aluguel"

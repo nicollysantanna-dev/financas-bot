@@ -28,8 +28,11 @@ class TipoCompromisso(StrEnum):
     @property
     def e_divida(self) -> bool:
         """Dívidas têm fim e entram no 'quanto eu devo'."""
-        return self in (TipoCompromisso.CARTAO, TipoCompromisso.PARCELAMENTO,
-                        TipoCompromisso.EMPRESTIMO)
+        return self in (
+            TipoCompromisso.CARTAO,
+            TipoCompromisso.PARCELAMENTO,
+            TipoCompromisso.EMPRESTIMO,
+        )
 
     @property
     def e_parcelado(self) -> bool:
@@ -76,7 +79,8 @@ class Compromisso:
                 raise CompromissoInvalido("O total de parcelas precisa ser pelo menos 1.")
             if not 0 <= self.parcelas_restantes <= self.parcelas_total:
                 raise CompromissoInvalido(
-                    "As parcelas restantes precisam estar entre 0 e o total de parcelas.")
+                    "As parcelas restantes precisam estar entre 0 e o total de parcelas."
+                )
         elif self.parcelas_total is not None or self.parcelas_restantes is not None:
             raise CompromissoInvalido(f"{self.tipo.rotulo} não tem parcelas.")
         if self.saldo_quitacao is not None and self.tipo != TipoCompromisso.EMPRESTIMO:

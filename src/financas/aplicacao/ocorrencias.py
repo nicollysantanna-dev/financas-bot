@@ -45,13 +45,15 @@ def sincronizar_ocorrencias(
     for vencimento in esperadas:
         existente = por_data.get(vencimento)
         if existente is None:
-            uow.ocorrencias.salvar(Ocorrencia(
-                id=novo_id(),
-                compromisso_id=compromisso.id,
-                vencimento=vencimento,
-                valor=compromisso.valor_parcela,
-                estimado=compromisso.tipo.valor_variavel,
-            ))
+            uow.ocorrencias.salvar(
+                Ocorrencia(
+                    id=novo_id(),
+                    compromisso_id=compromisso.id,
+                    vencimento=vencimento,
+                    valor=compromisso.valor_parcela,
+                    estimado=compromisso.tipo.valor_variavel,
+                )
+            )
             continue
         if existente.status == StatusOcorrencia.PAGA:
             continue

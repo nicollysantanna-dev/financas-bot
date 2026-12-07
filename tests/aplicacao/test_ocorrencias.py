@@ -18,8 +18,10 @@ def _sincronizar(fabrica, c, hoje=HOJE):
 
 def _estado(fabrica, cid="c1"):
     with fabrica() as uow:
-        return [(o.vencimento, o.status, o.valor.centavos, o.estimado)
-                for o in uow.ocorrencias.listar_do_compromisso(cid)]
+        return [
+            (o.vencimento, o.status, o.valor.centavos, o.estimado)
+            for o in uow.ocorrencias.listar_do_compromisso(cid)
+        ]
 
 
 def test_gera_tres_meses_estimados_para_cartao(fabrica):
@@ -33,11 +35,17 @@ def test_gera_tres_meses_estimados_para_cartao(fabrica):
 
 
 def test_parcelamento_respeita_parcelas_restantes(fabrica):
-    c = um_compromisso(tipo=TipoCompromisso.PARCELAMENTO, parcelas_total=10, parcelas_restantes=2,
-                       valor_parcela=Dinheiro(500))
+    c = um_compromisso(
+        tipo=TipoCompromisso.PARCELAMENTO,
+        parcelas_total=10,
+        parcelas_restantes=2,
+        valor_parcela=Dinheiro(500),
+    )
     _sincronizar(fabrica, c)
     assert _estado(fabrica) == [
-        (date(2026, 12, 10), P, 500, False), (date(2027, 1, 10), P, 500, False)]
+        (date(2026, 12, 10), P, 500, False),
+        (date(2027, 1, 10), P, 500, False),
+    ]
 
 
 def test_idempotente(fabrica):
@@ -58,9 +66,12 @@ def test_mudar_dia_cancela_antigas_e_cria_novas(fabrica):
     _sincronizar(fabrica, c)
     estado = _estado(fabrica)
     assert [(d, s) for d, s, _, _ in estado] == [
-        (date(2026, 12, 15), C), (date(2026, 12, 20), P),
-        (date(2027, 1, 15), C), (date(2027, 1, 20), P),
-        (date(2027, 2, 15), C), (date(2027, 2, 20), P),
+        (date(2026, 12, 15), C),
+        (date(2026, 12, 20), P),
+        (date(2027, 1, 15), C),
+        (date(2027, 1, 20), P),
+        (date(2027, 2, 15), C),
+        (date(2027, 2, 20), P),
     ]
 
 
@@ -111,8 +122,12 @@ def test_nao_sobrescreve_valor_confirmado_de_cartao(fabrica):
 
 
 def test_parcelado_com_atrasada_reduz_futuras(fabrica):
-    c = um_compromisso(tipo=TipoCompromisso.PARCELAMENTO, parcelas_total=10, parcelas_restantes=2,
-                       dia_vencimento=10)
+    c = um_compromisso(
+        tipo=TipoCompromisso.PARCELAMENTO,
+        parcelas_total=10,
+        parcelas_restantes=2,
+        dia_vencimento=10,
+    )
     _sincronizar(fabrica, c, hoje=date(2026, 12, 1))
     _sincronizar(fabrica, c, hoje=date(2026, 12, 15))  # a de 10/12 ficou atrasada
     pendentes = [d for d, s, _, _ in _estado(fabrica) if s == P]

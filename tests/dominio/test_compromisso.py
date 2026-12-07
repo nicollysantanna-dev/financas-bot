@@ -9,9 +9,14 @@ from tests.construtores import um_compromisso
 
 
 def test_emprestimo_saldos():
-    c = um_compromisso(tipo=TipoCompromisso.EMPRESTIMO, valor_parcela=Dinheiro(89000),
-                       parcelas_total=48, parcelas_restantes=30,
-                       saldo_quitacao=Dinheiro(2_100_000), saldo_quitacao_em=date(2026, 12, 1))
+    c = um_compromisso(
+        tipo=TipoCompromisso.EMPRESTIMO,
+        valor_parcela=Dinheiro(89000),
+        parcelas_total=48,
+        parcelas_restantes=30,
+        saldo_quitacao=Dinheiro(2_100_000),
+        saldo_quitacao_em=date(2026, 12, 1),
+    )
     assert c.saldo_nominal() == Dinheiro(2_670_000)
     assert c.economia_quitacao() == Dinheiro(570_000)
     assert not c.quitacao_desatualizada(date(2027, 1, 30))
@@ -41,15 +46,20 @@ def test_tipos_classificam_divida_e_custo_fixo():
     assert TipoCompromisso.CONTA_FIXA.rotulo == "Conta fixa"
 
 
-@pytest.mark.parametrize("campos", [
-    dict(descricao="  "), dict(dia_vencimento=0), dict(dia_vencimento=32),
-    dict(valor_parcela=Dinheiro(0)),
-    dict(tipo=TipoCompromisso.PARCELAMENTO),
-    dict(tipo=TipoCompromisso.PARCELAMENTO, parcelas_total=10, parcelas_restantes=11),
-    dict(tipo=TipoCompromisso.PARCELAMENTO, parcelas_total=0, parcelas_restantes=0),
-    dict(parcelas_total=10, parcelas_restantes=5),
-    dict(saldo_quitacao=Dinheiro(100)),
-])
+@pytest.mark.parametrize(
+    "campos",
+    [
+        dict(descricao="  "),
+        dict(dia_vencimento=0),
+        dict(dia_vencimento=32),
+        dict(valor_parcela=Dinheiro(0)),
+        dict(tipo=TipoCompromisso.PARCELAMENTO),
+        dict(tipo=TipoCompromisso.PARCELAMENTO, parcelas_total=10, parcelas_restantes=11),
+        dict(tipo=TipoCompromisso.PARCELAMENTO, parcelas_total=0, parcelas_restantes=0),
+        dict(parcelas_total=10, parcelas_restantes=5),
+        dict(saldo_quitacao=Dinheiro(100)),
+    ],
+)
 def test_compromisso_invalido(campos):
     with pytest.raises(CompromissoInvalido):
         um_compromisso(**campos)

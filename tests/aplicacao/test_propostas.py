@@ -28,7 +28,11 @@ def test_com_campo_invalido():
 
 
 def test_para_compromisso_marca_data_da_quitacao():
-    p = uma_proposta(tipo=TipoCompromisso.EMPRESTIMO, parcelas_total=48, parcelas_restantes=30,
-                     saldo_quitacao=Dinheiro(2_100_000))
+    p = uma_proposta(
+        tipo=TipoCompromisso.EMPRESTIMO,
+        parcelas_total=48,
+        parcelas_restantes=30,
+        saldo_quitacao=Dinheiro(2_100_000),
+    )
     c = p.para_compromisso("x", date(2026, 12, 7))
     assert c.id == "x" and c.saldo_quitacao_em == date(2026, 12, 7)
