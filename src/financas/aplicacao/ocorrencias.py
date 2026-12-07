@@ -13,8 +13,8 @@ def sincronizar_ocorrencias(
     """Deixa as ocorrências futuras coerentes com o compromisso.
 
     1. Inativo: cancela as pendentes futuras.
-    2. Esperadas = próximos `meses` vencimentos; para parcelados, limitadas às parcelas
-       restantes menos as pendentes já atrasadas.
+    2. Esperadas = próximos `meses` vencimentos, sem os meses que já têm pagamento; para
+       parcelados, limitadas às parcelas restantes menos as pendentes já atrasadas.
     3. Pendentes futuras fora das esperadas são canceladas.
     4. Para cada data esperada: paga → nada; cancelada → volta a pendente; inexistente → cria.
     5. Pendentes futuras recebem o valor atual, exceto valor confirmado de tipo variável.
@@ -29,7 +29,16 @@ def sincronizar_ocorrencias(
             uow.ocorrencias.salvar(o)
         return
 
-    esperadas = proximos_vencimentos(compromisso.dia_vencimento, hoje, meses)
+    # Mês que já tem pagamento está quitado: não gera outra cobrança nele, mesmo que o dia
+    # de vencimento tenha mudado (evita cobrar o mesmo mês duas vezes).
+    meses_pagos = {
+        (o.vencimento.year, o.vencimento.month) for o in todas if o.status == StatusOcorrencia.PAGA
+    }
+    esperadas = [
+        d
+        for d in proximos_vencimentos(compromisso.dia_vencimento, hoje, meses)
+        if (d.year, d.month) not in meses_pagos
+    ]
     if compromisso.tipo.e_parcelado:
         atrasadas = sum(1 for o in todas if o.pendente and o.vencimento < hoje)
         limite = (compromisso.parcelas_restantes or 0) - atrasadas

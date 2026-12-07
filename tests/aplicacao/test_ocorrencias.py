@@ -132,3 +132,31 @@ def test_parcelado_com_atrasada_reduz_futuras(fabrica):
     _sincronizar(fabrica, c, hoje=date(2026, 12, 15))  # a de 10/12 ficou atrasada
     pendentes = [d for d, s, _, _ in _estado(fabrica) if s == P]
     assert pendentes == [date(2026, 12, 10), date(2027, 1, 10)]
+
+
+def _pagar_primeira(fabrica, hoje=HOJE):
+    with fabrica() as uow:
+        primeira = uow.ocorrencias.listar_do_compromisso("c1")[0]
+        primeira.pagar(hoje)
+        uow.ocorrencias.salvar(primeira)
+
+
+def test_mudar_dia_depois_de_pagar_nao_duplica_o_mes(fabrica):
+    c = um_compromisso(tipo=TipoCompromisso.PARCELAMENTO, parcelas_total=10, parcelas_restantes=5)
+    _sincronizar(fabrica, c)
+    _pagar_primeira(fabrica)  # paga 10/12
+    c.parcelas_restantes = 4
+    c.dia_vencimento = 20
+    _sincronizar(fabrica, c, hoje=date(2026, 12, 11))
+    pendentes = [d for d, s, _, _ in _estado(fabrica) if s == P]
+    assert pendentes == [date(2027, 1, 20), date(2027, 2, 20)]  # horizonte de 3 meses
+
+
+def test_pagar_adiantado_mantem_proxima_parcela(fabrica):
+    c = um_compromisso(tipo=TipoCompromisso.PARCELAMENTO, parcelas_total=10, parcelas_restantes=2)
+    _sincronizar(fabrica, c)
+    _pagar_primeira(fabrica)  # paga 10/12 em 07/12
+    c.parcelas_restantes = 1
+    _sincronizar(fabrica, c)
+    pendentes = [d for d, s, _, _ in _estado(fabrica) if s == P]
+    assert pendentes == [date(2027, 1, 10)]
