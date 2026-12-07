@@ -7,7 +7,7 @@ então o estado da conversa fica num atributo.
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from financas.aplicacao.compromissos import ServicoCompromissos
 from financas.aplicacao.consultas import ServicoConsultas
@@ -17,7 +17,8 @@ from financas.aplicacao.portas import InterpretadorIA, Relogio
 from financas.aplicacao.propostas import CAMPOS_EDITAVEIS, PropostaCompromisso
 from financas.dominio.auditoria import Origem
 from financas.dominio.compromisso import TipoCompromisso
-from financas.dominio.erros import ErroDeDominio
+from financas.dominio.erros import CompromissoInvalido, ErroDeDominio
+from financas.dominio.ids import novo_id
 from financas.interface.fluxo_cadastro import FluxoCadastro
 from financas.interface.formatacao import (
     formatar_compromisso,
@@ -49,6 +50,8 @@ BOTAO_VELHO = "Esse botão não vale mais. Use /ajuda para ver os comandos."
 class PropostaPendente:
     proposta: PropostaCompromisso
     origem: Origem
+    # identifica a proposta nos botões; botões de propostas antigas viram "expirada"
+    nonce: str = field(default_factory=lambda: novo_id()[:8])
 
 
 @dataclass
@@ -69,18 +72,23 @@ def _campos_aplicaveis(tipo: TipoCompromisso) -> list[str]:
     return campos
 
 
-def _botoes_campos(tipo: TipoCompromisso) -> tuple[tuple[Botao, ...], ...]:
-    return tuple((Botao(CAMPOS_EDITAVEIS[c], f"campo:{c}"),) for c in _campos_aplicaveis(tipo))
+def _botoes_campos(tipo: TipoCompromisso, alvo: str) -> tuple[tuple[Botao, ...], ...]:
+    """`alvo` é o id do compromisso ou o nonce da proposta: o botão sabe o que edita."""
+    return tuple(
+        (Botao(CAMPOS_EDITAVEIS[c], f"campo:{alvo}:{c}"),) for c in _campos_aplicaveis(tipo)
+    )
 
 
-def _resposta_proposta(proposta: PropostaCompromisso) -> Resposta:
+def _resposta_proposta(pendente: PropostaPendente, aviso: str = "") -> Resposta:
+    n = pendente.nonce
+    texto = formatar_proposta(pendente.proposta)
     return Resposta(
-        formatar_proposta(proposta),
+        f"⚠️ {aviso}\n\n{texto}" if aviso else texto,
         (
             (
-                Botao("Confirmar ✅", "prop:ok"),
-                Botao("Editar ✏️", "prop:editar"),
-                Botao("Descartar 🗑️", "prop:descartar"),
+                Botao("Confirmar ✅", f"prop:{n}:ok"),
+                Botao("Editar ✏️", f"prop:{n}:editar"),
+                Botao("Descartar 🗑️", f"prop:{n}:descartar"),
             ),
         ),
     )
@@ -184,20 +192,20 @@ class ControladorBot:
             return self._aplicar_edicao(estado, mensagem)
         proposta = self._interpretador.interpretar_compromisso(mensagem, self._relogio.hoje())
         self._estado = PropostaPendente(proposta, Origem.IA)
-        return _resposta_proposta(proposta)
+        return _resposta_proposta(self._estado)
 
     def _continuar_fluxo(self, fluxo: FluxoCadastro, entrada: str) -> Resposta:
         resposta = fluxo.receber(entrada)
         if not fluxo.concluido:
             return resposta
         self._estado = PropostaPendente(fluxo.proposta, Origem.MANUAL)
-        return _resposta_proposta(fluxo.proposta)
+        return _resposta_proposta(self._estado)
 
     def _aplicar_edicao(self, edicao: EdicaoPendente, entrada: str) -> Resposta:
         if edicao.pendente is not None:
             nova = edicao.pendente.proposta.com_campo(edicao.campo, entrada)
-            self._estado = PropostaPendente(nova, edicao.pendente.origem)
-            return _resposta_proposta(nova)
+            self._estado = PropostaPendente(nova, edicao.pendente.origem, edicao.pendente.nonce)
+            return _resposta_proposta(self._estado)
         compromisso = self._compromissos.editar(
             edicao.compromisso_id, edicao.campo, entrada, Origem.MANUAL
         )
@@ -211,10 +219,11 @@ class ControladorBot:
         if prefixo == "tipo" and isinstance(self._estado, FluxoCadastro):
             return self._continuar_fluxo(self._estado, dados)
         if prefixo == "prop":
-            return self._acao_proposta(valor)
-        if prefixo == "campo" and isinstance(self._estado, EdicaoPendente):
-            self._estado.campo = valor
-            return Resposta(f"Digite o novo valor para: {CAMPOS_EDITAVEIS.get(valor, valor)}")
+            nonce, _, operacao = valor.partition(":")
+            return self._acao_proposta(nonce, operacao)
+        if prefixo == "campo":
+            alvo, _, campo = valor.partition(":")
+            return self._escolher_campo(alvo, campo)
         if prefixo == "comp":
             c = self._consultas.obter_compromisso(valor)
             return Resposta(
@@ -224,7 +233,9 @@ class ControladorBot:
         if prefixo == "editar":
             c = self._consultas.obter_compromisso(valor)
             self._estado = EdicaoPendente(compromisso_id=c.id, pendente=None)
-            return Resposta("O que você quer mudar?", _botoes_campos(c.tipo))
+            return Resposta(
+                f"O que você quer mudar em {c.descricao}?", _botoes_campos(c.tipo, c.id)
+            )
         if prefixo == "encerrar":
             c = self._consultas.obter_compromisso(valor)
             return Resposta(
@@ -244,20 +255,44 @@ class ControladorBot:
             return Resposta(f"Desfeito: {self._historico.desfazer(valor)}")
         return Resposta(BOTAO_VELHO)
 
-    def _acao_proposta(self, valor: str) -> Resposta:
-        pendente = self._estado
-        if isinstance(pendente, EdicaoPendente) and pendente.pendente is not None:
-            pendente = pendente.pendente
-        if not isinstance(pendente, PropostaPendente):
+    def _proposta_atual(self) -> PropostaPendente | None:
+        estado = self._estado
+        if isinstance(estado, EdicaoPendente):
+            estado = estado.pendente
+        return estado if isinstance(estado, PropostaPendente) else None
+
+    def _escolher_campo(self, alvo: str, campo: str) -> Resposta:
+        if campo not in CAMPOS_EDITAVEIS:
+            return Resposta(BOTAO_VELHO)
+        rotulo = CAMPOS_EDITAVEIS[campo]
+        pendente = self._proposta_atual()
+        if pendente is not None and pendente.nonce == alvo:
+            self._estado = EdicaoPendente(compromisso_id=None, pendente=pendente, campo=campo)
+            return Resposta(f"Digite o novo valor para: {rotulo}")
+        if len(alvo) == len(novo_id()):  # é id de compromisso (nonce de proposta é curto)
+            c = self._consultas.obter_compromisso(alvo)
+            self._estado = EdicaoPendente(compromisso_id=c.id, pendente=None, campo=campo)
+            return Resposta(f"Digite o novo valor para: {rotulo} de {c.descricao}")
+        return Resposta(EXPIRADA)
+
+    def _acao_proposta(self, nonce: str, operacao: str) -> Resposta:
+        pendente = self._proposta_atual()
+        if pendente is None or pendente.nonce != nonce:
             return Resposta(EXPIRADA)
-        if valor == "descartar":
+        if operacao == "descartar":
             self._estado = None
             return Resposta("Descartado.")
-        if valor == "editar":
+        if operacao == "editar":
             self._estado = EdicaoPendente(compromisso_id=None, pendente=pendente)
-            return Resposta("O que você quer mudar?", _botoes_campos(pendente.proposta.tipo))
-        if valor == "ok":
-            compromisso = self._compromissos.cadastrar(pendente.proposta, pendente.origem)
+            return Resposta(
+                "O que você quer mudar?", _botoes_campos(pendente.proposta.tipo, pendente.nonce)
+            )
+        if operacao == "ok":
+            try:
+                compromisso = self._compromissos.cadastrar(pendente.proposta, pendente.origem)
+            except CompromissoInvalido as erro:
+                self._estado = pendente
+                return _resposta_proposta(pendente, aviso=str(erro))
             self._estado = None
             return Resposta(f"Cadastrado ✅\n\n{formatar_compromisso(compromisso)}")
         return Resposta(BOTAO_VELHO)

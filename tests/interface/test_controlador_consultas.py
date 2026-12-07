@@ -41,8 +41,8 @@ def test_compromissos_detalhe_editar_e_encerrar(ctrl, fabrica):
     assert acoes(r) == [f"comp:{c.id}"]
     r = ctrl.acao(f"comp:{c.id}")
     assert acoes(r) == [f"editar:{c.id}", f"encerrar:{c.id}"]
-    ctrl.acao(f"editar:{c.id}")
-    ctrl.acao("campo:dia_vencimento")
+    r = ctrl.acao(f"editar:{c.id}")
+    ctrl.acao(acao_com_prefixo(r, f"campo:{c.id}:dia_vencimento"))
     r = ctrl.texto("20")
     assert "todo dia 20" in r.texto
     r = ctrl.acao(f"encerrar:{c.id}")
@@ -54,8 +54,8 @@ def test_compromissos_detalhe_editar_e_encerrar(ctrl, fabrica):
 
 def test_editar_compromisso_com_valor_invalido(ctrl):
     c = _cadastrar(ctrl)
-    ctrl.acao(f"editar:{c.id}")
-    ctrl.acao("campo:dia_vencimento")
+    r = ctrl.acao(f"editar:{c.id}")
+    ctrl.acao(acao_com_prefixo(r, f"campo:{c.id}:dia_vencimento"))
     r = ctrl.texto("40")
     assert "1 e 31" in r.texto
 
@@ -91,3 +91,16 @@ def test_todos_os_botoes_cabem_em_64_bytes(ctrl):
     _cadastrar(ctrl, tipo=TipoCompromisso.EMPRESTIMO, parcelas_total=48, parcelas_restantes=30)
     respostas = [ctrl.comando(c) for c in ["compromissos", "pagar", "historico"]]
     assert all(len(a.encode()) <= 64 for r in respostas for a in acoes(r))
+
+
+def test_botao_de_campo_antigo_edita_o_compromisso_certo(ctrl, fabrica):
+    a = _cadastrar(ctrl, descricao="Luz")
+    b = _cadastrar(ctrl, descricao="Água")
+    botoes_a = ctrl.acao(f"editar:{a.id}")
+    ctrl.acao(f"editar:{b.id}")
+    r = ctrl.acao(acao_com_prefixo(botoes_a, f"campo:{a.id}:valor_parcela"))
+    assert "Luz" in r.texto
+    ctrl.texto("500")
+    with fabrica() as uow:
+        assert uow.compromissos.obter(a.id).valor_parcela.centavos == 50_000
+        assert uow.compromissos.obter(b.id).valor_parcela.centavos == 150_000
