@@ -30,3 +30,17 @@ def uma_ocorrencia(**sobrescritas) -> Ocorrencia:
     )
     campos.update(sobrescritas)
     return Ocorrencia(**campos)
+
+
+def uma_proposta(**sobrescritas):
+    from financas.aplicacao.propostas import PropostaCompromisso
+
+    campos = dict(
+        tipo=TipoCompromisso.CONTA_FIXA,
+        descricao="Aluguel",
+        credor="Imobiliária",
+        valor_parcela=Dinheiro(150_000),
+        dia_vencimento=10,
+    )
+    campos.update(sobrescritas)
+    return PropostaCompromisso(**campos)
