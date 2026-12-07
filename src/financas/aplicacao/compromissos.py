@@ -11,7 +11,12 @@ from financas.dominio.auditoria import Entidade, Origem
 from financas.dominio.compromisso import Compromisso
 from financas.dominio.dinheiro import Dinheiro
 from financas.dominio.ids import novo_id
-from financas.dominio.serializacao import compromisso_de_dict, compromisso_para_dict
+from financas.dominio.ocorrencia import Ocorrencia
+from financas.dominio.serializacao import (
+    compromisso_de_dict,
+    compromisso_para_dict,
+    ocorrencia_para_dict,
+)
 
 
 def _exibir(valor: object) -> str:
@@ -93,6 +98,50 @@ class ServicoCompromissos:
             compromisso.ativo = False
             self._gravar(uow, antes, compromisso, origem, f"Encerrou: {compromisso.descricao}")
         return compromisso
+
+    def pagar(self, ocorrencia_id: str, origem: Origem) -> tuple[Ocorrencia, Compromisso]:
+        """Marca a ocorrência como paga e, se parcelado, desconta uma parcela (um só lote)."""
+        hoje = self._relogio.hoje()
+        with self._fabrica() as uow:
+            ocorrencia = uow.ocorrencias.obter(ocorrencia_id)
+            if ocorrencia is None:
+                raise NaoEncontrado("Não encontrei essa cobrança.")
+            compromisso = self._obter(uow, ocorrencia.compromisso_id)
+            antes_ocorrencia = ocorrencia_para_dict(ocorrencia)
+            antes_compromisso = compromisso_para_dict(compromisso)
+            ocorrencia.pagar(hoje)
+            compromisso.registrar_parcela_paga()
+
+            lote_id = novo_id()
+            uow.ocorrencias.salvar(ocorrencia)
+            registrar_alteracao(
+                uow,
+                self._relogio,
+                origem=origem,
+                entidade=Entidade.OCORRENCIA,
+                entidade_id=ocorrencia.id,
+                antes=antes_ocorrencia,
+                depois=ocorrencia_para_dict(ocorrencia),
+                descricao=(
+                    f"Pagou: {compromisso.descricao} ({compromisso.credor}) — "
+                    f"vencimento {ocorrencia.vencimento:%d/%m/%Y} — "
+                    f"{ocorrencia.valor.formatar()}"
+                ),
+                lote_id=lote_id,
+            )
+            if compromisso_para_dict(compromisso) != antes_compromisso:
+                restantes = compromisso.parcelas_restantes
+                self._gravar(
+                    uow,
+                    antes_compromisso,
+                    compromisso,
+                    origem,
+                    f"Parcelas restantes de {compromisso.descricao}: {restantes}",
+                    lote_id=lote_id,
+                )
+            else:
+                sincronizar_ocorrencias(uow, compromisso, hoje)
+        return ocorrencia, compromisso
 
     def sincronizar_todos(self) -> None:
         with self._fabrica() as uow:
